@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Love Heart</title>
+<style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#060208}body{display:grid;place-items:center}canvas{display:block;width:min(100vw,100dvh);height:min(100vw,100dvh)}</style></head>
+<body><canvas id="heart" role="img" aria-label="Animated red heart made of I love you in twenty languages"></canvas>
+<script>
+'use strict';
+const canvas=document.getElementById('heart'),ctx=canvas.getContext('2d');
+const SC=21, OY=20, DURATION=10000, ANIM=42*16,LIFT=34,GAP=7,SIZES=[9,10,11,12],BG=[6/255,2/255,8/255],FLASH=[1,.78,.78];
+const phrases=["I love you","Seni seviyorum","Te amo","Je t'aime","Ich liebe dich","Ti amo","Eu te amo","Я тебя люблю","사랑해","愛してる","我爱你","मैं तुमसे प्यार करता हूँ","Σ' αγαπώ","Ik hou van jou","Jag älskar dig","Kocham cię","ฉันรักเธอ","Anh yêu em","Aku cinta kamu","Я тебе кохаю"];
+let seed=11;function rng(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}const uniform=(a,b)=>a+(b-a)*rng(),clamp=v=>Math.max(0,Math.min(1,v)),mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k),dim=(c,k)=>c.map(v=>v*k),color=c=>`rgb(${c.map(v=>Math.floor(clamp(v)*255)).join(',')})`;
+function heart(a){return [16*Math.sin(a)**3*SC,(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*SC+OY]}
+const poly=Array.from({length:720},(_,i)=>heart(2*Math.PI*i/720)),YMAX=Math.max(...poly.map(p=>p[1])),YMIN=Math.min(...poly.map(p=>p[1])),CY=(YMAX+YMIN)/2;
+function spans(y){const xs=[];poly.forEach(([x1,y1],i)=>{const [x2,y2]=poly[(i+1)%poly.length];if((y1<=y&&y<y2)||(y2<=y&&y<y1))xs.push(x1+(y-y1)*(x2-x1)/(y2-y1))});xs.sort((a,b)=>a-b);const out=[];for(let i=0;i+1<xs.length;i+=2)out.push([xs[i],xs[i+1]]);return out}
+function intersect(A,B){const out=[];for(const a of A)for(const b of B){const lo=Math.max(a[0],b[0]),hi=Math.min(a[1],b[1]);if(hi-lo>14)out.push([lo,hi])}return out}
+function* cycle(){while(true){const a=[...phrases];for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]]}yield* a}}
+const font=z=>`bold ${z*4/3}px Arial, sans-serif`;
+function build(){const gen=cycle(),placed=[],rowH=23,half=rowH/2;for(let y=YMAX-half;y>YMIN+half;y-=rowH){for(let [lo,hi] of intersect(spans(y+half),spans(y-half))){lo+=4;hi-=4;let cur=lo+uniform(0,8),line=[];while(true){let fit;for(let k=0;k<10;k++){const text=gen.next().value,size=SIZES[Math.floor(rng()*SIZES.length)];ctx.font=font(size);const w=ctx.measureText(text).width;if(cur+w<=hi){fit={x:cur+w/2,y,text,size,w};break}}if(!fit)break;line.push(fit);cur+=fit.w+GAP}if(!line.length)continue;if(line.length>1){const last=line[line.length-1],left=hi-last.x-last.w/2;line.forEach((p,i)=>p.x+=left*i/(line.length-1))}else line[0].x=(lo+hi)/2;line.forEach((p,i)=>{p.edge=i===0||i===line.length-1;placed.push(p)})}}
+for(const p of placed){p.rad=Math.min(1,Math.hypot(p.x/(16*SC),(p.y-CY)/(14.5*SC)));p.c=mix(mix([.58,0,.09],[.90,.05,.14],.25+.75*p.rad),[.98,.10,.16],uniform(0,.35)+(p.edge?.3:0)).map(clamp);p.dx=uniform(-10,10);p.sort=-p.rad+uniform(0,.08)}const edges=placed.filter(p=>p.edge).sort((a,b)=>angle(a)-angle(b)),inner=placed.filter(p=>!p.edge).sort((a,b)=>a.sort-b.sort);return [...edges,...inner]}
+function angle(p){return (Math.atan2(p.x,p.y-CY)+2*Math.PI)%(2*Math.PI)}
+const order=build();let start=null,lastShimmer=0;const flashes=new Map();
+function resize(){const dpr=window.devicePixelRatio||1,side=Math.max(1,canvas.getBoundingClientRect().width);canvas.width=Math.round(side*dpr);canvas.height=canvas.width}window.addEventListener('resize',resize);resize();
+function drawText(p,x,y,c,z=p.size){ctx.font=font(z);ctx.fillStyle=color(c);ctx.fillText(p.text,x,y)}
+function frame(now){if(start===null)start=now+200;const elapsed=now-start;const scale=canvas.width/800;ctx.setTransform(scale,0,0,scale,canvas.width/2,canvas.height/2);ctx.fillStyle='#060208';ctx.fillRect(-400,-400,800,800);ctx.textAlign='center';ctx.textBaseline='middle';if(elapsed>DURATION+ANIM&&now-lastShimmer>=140&&order.length){flashes.set(Math.floor(rng()*order.length),now+260);lastShimmer=now}for(const [i,end] of flashes)if(now>=end)flashes.delete(i);
+order.forEach((p,i)=>{const age=elapsed-(i+1)*DURATION/order.length;if(age<0)return;const u=clamp(age/ANIM),e=1-(1-u)**3,x=p.x,y=-p.y,px=x+p.dx*(1-e),py=y-(1-e)*LIFT;drawText(p,x+2,y+3,mix(BG,dim(p.c,.30),e));drawText(p,px,py,mix(BG,dim(p.c,.20),e*e),p.size+1);const flash=.75*Math.sin(Math.PI*clamp((u-.55)/.45));let c=u>=1?p.c:mix(mix(BG,p.c,e**1.5),FLASH,flash);if(flashes.has(i))c=mix(c,FLASH,.6);drawText(p,px,py,c)});requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></body></html>
